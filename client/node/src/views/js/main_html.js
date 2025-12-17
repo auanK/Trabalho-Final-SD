@@ -1,15 +1,7 @@
-// --- Elementos do DOM e Áudio ---
 const contactList = document.getElementById('contact-list');
 const loggedInUserNickname = document.getElementById('user-nickname');
 const addContactBtn = document.getElementById('add-contact-btn');
 const logoutBtn = document.getElementById('logout-btn');
-const ringtoneSound = document.getElementById('ringtone-sound');
-const dialingSound = document.getElementById('dialing-sound');
-const hangupSound = document.getElementById('hangup-sound');
-const incomingCallDialog = document.getElementById('incoming-call-dialog');
-const callerIdLabel = document.getElementById('caller-id-label');
-const acceptCallBtn = document.getElementById('accept-call-btn');
-const refuseCallBtn = document.getElementById('refuse-call-btn');
 const addContactDialog = document.getElementById('add-contact-dialog');
 const searchNicknameInput = document.getElementById('search-nickname-input');
 const searchContactBtn = document.getElementById('search-contact-btn');
@@ -17,349 +9,291 @@ const searchResultArea = document.getElementById('search-result-area');
 const foundContactNickname = document.getElementById('found-contact-nickname');
 const sendRequestBtn = document.getElementById('send-request-btn');
 const searchErrorMsg = document.getElementById('search-error-msg');
+const incomingCallDialog = document.getElementById('incoming-call-dialog');
+const callerIdLabel = document.getElementById('caller-id-label');
+const acceptCallBtn = document.getElementById('accept-call-btn');
+const refuseCallBtn = document.getElementById('refuse-call-btn');
 const callWindowDialog = document.getElementById('call-window-dialog');
 const outgoingCallState = document.getElementById('outgoing-call-state');
 const outgoingCallLabel = document.getElementById('outgoing-call-label');
-const cancelCallBtn = document.getElementById('cancel-call-btn');
 const activeCallState = document.getElementById('active-call-state');
 const activeCallLabel = document.getElementById('active-call-label');
+const cancelCallBtn = document.getElementById('cancel-call-btn');
 const endCallBtn = document.getElementById('end-call-btn');
+const ringtoneSound = document.getElementById('ringtone-sound');
+const dialingSound = document.getElementById('dialing-sound');
+const hangupSound = document.getElementById('hangup-sound');
 
-// --- Estado da Aplicação ---
 const state = {
-    currentUser: localStorage.getItem('currentUserNickname') || 'user_error',
-    sessionToken: localStorage.getItem('sessionToken') || null,
+    currentUser: localStorage.getItem('currentUserNickname'),
+    sessionToken: localStorage.getItem('sessionToken'),
     contacts: new Map(),
     currentCall: {
         nickname: null,
-        status: 'idle'
+        status: 'idle' // idle, outgoing, incoming, active
     }
 };
-loggedInUserNickname.innerText = state.currentUser;
 
-if (!state.sessionToken) {
-    alert("Token de sessão não encontrado. Faça o login novamente.");
-}
+if(loggedInUserNickname) loggedInUserNickname.innerText = state.currentUser;
 
-// --- Funções de UI ---
-function renderContacts() {
-    contactList.innerHTML = '';
-    for (const contact of state.contacts.values()) {
-        const statusClass = (contact.status || 'Offline').toLowerCase().replace(' ', '-');
-        const contactItem = document.createElement('li');
-        contactItem.innerHTML = `
-        <div class="contact-info">
-            <span class="status-indicator ${statusClass}"></span>
-            <span class="contact-nickname">${contact.nickname}</span>
-        </div>
-        <button class="call-btn" data-nickname="${contact.nickname}" ${contact.status !== 'Online' ? 'disabled' : ''}>Ligar</button>
-        `;
-        contactList.appendChild(contactItem);
-    }
-    addCallButtonListeners(); 
-}
-
-function showDialog(dialogElement) { dialogElement.style.display = 'flex'; }
-function hideDialog(dialogElement) { dialogElement.style.display = 'none'; }
+function showDialog(el) { el.style.display = 'flex'; }
+function hideDialog(el) { el.style.display = 'none'; }
 
 function stopAllCallSounds() {
-    ringtoneSound.pause();
-    ringtoneSound.currentTime = 0;
-    dialingSound.pause();
-    dialingSound.currentTime = 0;
+    if(ringtoneSound) { ringtoneSound.pause(); ringtoneSound.currentTime = 0; }
+    if(dialingSound) { dialingSound.pause(); dialingSound.currentTime = 0; }
 }
 
-function resetAddContactDialog() {
-    searchNicknameInput.value = '';
-    searchResultArea.style.display = 'none';
-    searchErrorMsg.innerText = '';
-}
+function renderContacts() {
+    contactList.innerHTML = '';
+    state.contacts.forEach(contact => {
+        let statusText = contact.status || 'Offline';
+        let cssClass = 'offline';
 
-function endCurrentCall() {
-    console.log("Encerrando chamada localmente.");
-    stopAllCallSounds();
-    hideDialog(callWindowDialog);
-    hideDialog(incomingCallDialog);
-    hangupSound.play();
-
-    if (state.currentCall.status === 'active') {
-        console.log("Parando motor VoIP C++.");
-        const result = window.voip.stopCall();
-        if (!result.success) {
-            console.error("Falha ao parar C++:", result.error);
-        }
-    }
-
-    state.currentCall.nickname = null;
-    state.currentCall.status = 'idle';
-}
-
-// --- Funções Principais ---
-
-async function searchContact() {
-    const nicknameToSearch = searchNicknameInput.value;
-    searchErrorMsg.innerText = '';
-    searchResultArea.style.display = 'none';
-    if (!nicknameToSearch) {
-        searchErrorMsg.innerText = 'Por favor, digite um nickname.';
-        return;
-    }
-
-    try {
-        const results = await window.api.callRMI('search_users', [state.sessionToken, nicknameToSearch]);
+        if (statusText === 'Online') cssClass = 'online';
+        else if (statusText === 'Em Chamada') cssClass = 'em-chamada'; 
         
-        if (results && results.length > 0) {
-            const foundUser = results[0];
-            foundContactNickname.innerText = foundUser.nickname;
-            searchResultArea.style.display = 'block';
-            searchErrorMsg.innerText = '';
-        } else {
-            searchErrorMsg.innerText = `"${nicknameToSearch}" não encontrado.`;
-            searchResultArea.style.display = 'none';
-        }
-    } catch (e) {
-        searchErrorMsg.innerText = e.message;
-    }
-}
+        const isOnline = (statusText === 'Online');
 
-async function initiateCall(calleeNickname) {
-    console.log(`Iniciando chamada para ${calleeNickname}`);
-    state.currentCall.nickname = calleeNickname;
-    state.currentCall.status = 'outgoing';
+        const li = document.createElement('li');
+        li.innerHTML = `
+            <div class="contact-info">
+                <span class="status-indicator ${cssClass}"></span>
+                <span>${contact.nickname}</span>
+                <small style="color:#888; margin-left:8px; font-size:0.8em">(${statusText})</small>
+            </div>
+            <button class="call-btn" data-nickname="${contact.nickname}" ${!isOnline ? 'disabled' : ''}>Ligar</button>
+        `;
+        contactList.appendChild(li);
+    });
 
-    outgoingCallLabel.innerText = `A ligar para ${calleeNickname}...`;
-    outgoingCallState.style.display = 'block';
-    activeCallState.style.display = 'none';
-    showDialog(callWindowDialog);
-
-    dialingSound.play();
-
-    try {
-        const [success, message] = await window.api.callRMI('invite_to_call', [state.sessionToken, calleeNickname]);
-        if (!success) {
-            alert(message);
-            endCurrentCall();
-        }
-    } catch (e) {
-        alert(e.message);
-        endCurrentCall();
-    }
-}
-
-// --- Lógica do C++  ---
-function onVoipEvent(event) {
-    console.log(`[EVENTO DO C++ (VoIP)]: Tipo = ${event.type}`);
-
-    if (event.type === 'notification') {
-        try {
-            const data = JSON.parse(event.data);
-            console.log("  -> Notificação (JSON do Relay):", data);
-        } catch (e) {
-            console.warn("  -> Recebido JSON inválido do C++ (Relay):", event.data);
-        }
-    } else if (event.type === 'error') {
-        console.error("  -> ERRO DO C++ (VoIP Engine):", event.data);
-        alert(`Erro crítico de áudio: ${event.data}`);
-        endCurrentCall();
-    } else if (event.type === 'stopped') {
-        console.log("  -> C++ confirmou parada de VoIP:", event.data);
-        state.currentCall.status = 'idle';
-    }
-}
-
-function startVoipSession(callData) {
-    if (state.currentCall.status === 'active') {
-        console.warn("[UI] Já estava em chamada, ignorando startVoipSession.");
-        return;
-    }
-
-    console.log("Iniciando motor VoIP C++ com dados:", callData);
-
-    const voipOptions = {
-        relay_server: {
-            ip: callData.relay_ip,
-            port: callData.relay_port
-        },
-        session_id: callData.token,
-        
-        my_user_info_json: JSON.stringify({ userId: state.currentUser })
-    };
-
-    const result = window.voip.startCall(voipOptions, onVoipEvent);
-
-    if (result.success) {
-        console.log("Motor VoIP C++ iniciado com sucesso!");
-        state.currentCall.status = 'active';
-
-        stopAllCallSounds();
-
-        const partnerNickname = (state.currentUser === callData.callee_nickname) 
-                                ? state.currentCall.nickname 
-                                : callData.callee_nickname;
-
-        activeCallLabel.innerText = `Em chamada com ${partnerNickname}`;
-        outgoingCallState.style.display = 'none';
-        activeCallState.style.display = 'block';
-        showDialog(callWindowDialog);
-
-    } else {
-        console.error("FALHA ao iniciar o motor VoIP C++:", result.error);
-        alert(`Erro ao iniciar áudio: ${result.error}`);
-    }
-}
-
-// --- Event Listeners  ---
-addContactBtn.addEventListener('click', () => showDialog(addContactDialog));
-
-logoutBtn.addEventListener('click', () => {
-    console.log("Enviando pedido 'quit-app' para o main.js");
-    window.api.send('quit-app'); 
-});
-
-acceptCallBtn.addEventListener('click', async () => {
-    console.log("Botão 'Aceitar' clicado.");
-    stopAllCallSounds();
-    hideDialog(incomingCallDialog);
-
-    try {
-        const relayInfo = await window.api.callRMI('accept_call', [state.sessionToken, state.currentCall.nickname]);
-        
-        if (relayInfo && relayInfo.relay_ip) {
-            console.log("Servidor aceitou a chamada, iniciando motor C++...");
-            startVoipSession(relayInfo);
-        } else {
-            throw new Error("Servidor retornou dados de relay inválidos.");
-        }
-    } catch (e) {
-        alert(`Erro ao aceitar chamada: ${e.message}`);
-        endCurrentCall();
-    }
-});
-
-refuseCallBtn.addEventListener('click', async () => {
-    console.log("Botão 'Recusar' clicado.");
-    try {
-        await window.api.callRMI('reject_call', [state.sessionToken, state.currentCall.nickname]);
-    } catch (e) {
-        console.warn("Erro ao rejeitar chamada:", e.message);
-    }
-    endCurrentCall();
-});
-
-searchContactBtn.addEventListener('click', searchContact);
-
-sendRequestBtn.addEventListener('click', async () => {
-    const targetNickname = foundContactNickname.innerText;
-    if (!targetNickname) return;
-    
-    try {
-        const [success, message] = await window.api.callRMI('send_friend_request', [state.sessionToken, targetNickname]);
-        
-        searchErrorMsg.innerText = message;
-        if (success) { 
-            setTimeout(() => {
-                hideDialog(addContactDialog);
-                resetAddContactDialog();
-            }, 1000);
-        }
-    } catch (e) {
-        searchErrorMsg.innerText = e.message;
-    }
-});
-
-addContactDialog.addEventListener('click', (e) => {
-    if (e.target === addContactDialog) {
-        hideDialog(addContactDialog);
-        resetAddContactDialog();
-    }
-});
-
-// Botões de chamada (cancelar/encerrar)
-async function handleEndCallClick() {
-    console.log("Botão 'Encerrar' ou 'Cancelar' clicado.");
-    try {
-        await window.api.callRMI('end_call', [state.sessionToken]);
-    } catch (e) {
-        console.warn("Erro ao enviar 'end_call' ao servidor:", e.message);
-    }
-    endCurrentCall(); 
-}
-cancelCallBtn.addEventListener('click', handleEndCallClick);
-endCallBtn.addEventListener('click', handleEndCallClick);
-
-function addCallButtonListeners() {
-    document.querySelectorAll('.call-btn').forEach(button => {
-        const newButton = button.cloneNode(true);
-        button.parentNode.replaceChild(newButton, button);
-
-        if (!newButton.disabled) {
-            newButton.addEventListener('click', () => {
-                const nickname = newButton.dataset.nickname;
-                initiateCall(nickname);
-            });
+    document.querySelectorAll('.call-btn').forEach(btn => {
+        if(!btn.disabled) {
+            btn.addEventListener('click', () => initiateCall(btn.dataset.nickname));
         }
     });
 }
 
-// --- Lógica de Polling  ---
-async function processServerEvent(event) {
-    console.log("Processando evento do Polling:", event);
-    const command = event.command;
-    const payload = event;
 
-    const processFriendRequest = async (from_nickname) => {
-        const accepted = confirm(`${from_nickname} quer te adicionar como amigo. Aceitar?`);
+
+async function loadInitialData() {
+    if (!state.sessionToken) return;
+    try {
+        const data = await window.api.httpRequest('/user/initial-data', 'GET', null, state.sessionToken);
+        state.contacts.clear();
+        data.friends.forEach(f => state.contacts.set(f.nickname, f));
+        renderContacts();
         
-        const method = accepted ? 'accept_friend_request' : 'reject_friend_request';
-        try {
-            await window.api.callRMI(method, [state.sessionToken, from_nickname]);
-            if (accepted) loadInitialData(); 
-        } catch(e) {
-            alert(`Erro ao responder pedido de ${from_nickname}: ${e.message}`);
+        if (data.pending && data.pending.length > 0) {
+            data.pending.forEach(nick => {
+                processEvent({ command: 'INCOMING_FRIEND_REQUEST', from_nickname: nick });
+            });
+        }
+    } catch (e) {
+        console.error("Erro loadInitialData:", e.message);
+    }
+}
+
+async function searchContact() {
+    const query = searchNicknameInput.value;
+    if (!query) return;
+    searchErrorMsg.innerText = "Buscando...";
+    searchResultArea.style.display = 'none';
+
+    try {
+        const results = await window.api.httpRequest(`/friends/search?query=${query}`, 'GET', null, state.sessionToken);
+        if (results.length > 0) {
+            foundContactNickname.innerText = results[0].nickname;
+            searchResultArea.style.display = 'block';
+            searchErrorMsg.innerText = '';
+        } else {
+            searchErrorMsg.innerText = "Usuário não encontrado.";
+        }
+    } catch (e) { searchErrorMsg.innerText = e.message; }
+}
+
+async function sendFriendRequest() {
+    const target = foundContactNickname.innerText;
+    try {
+        const res = await window.api.httpRequest(`/friends/request/${target}`, 'POST', null, state.sessionToken);
+        alert(res.message);
+        hideDialog(addContactDialog);
+        searchNicknameInput.value = '';
+    } catch (e) { alert(e.message); }
+}
+
+
+async function initiateCall(targetNickname) {
+    if (state.currentCall.status !== 'idle') return;
+
+    state.currentCall.nickname = targetNickname;
+    state.currentCall.status = 'outgoing';
+
+    outgoingCallLabel.innerText = `Ligando para ${targetNickname}...`;
+    outgoingCallState.style.display = 'block';
+    activeCallState.style.display = 'none';
+    showDialog(callWindowDialog);
+    dialingSound.play();
+
+    try {
+        await window.api.httpRequest('/call/invite', 'POST', { target_nickname: targetNickname }, state.sessionToken);
+    } catch (e) {
+        alert(e.message);
+        endCallLocal();
+    }
+}
+
+async function acceptIncomingCall() {
+    stopAllCallSounds();
+    hideDialog(incomingCallDialog);
+
+    try {
+        const relayInfo = await window.api.httpRequest('/call/accept', 'POST', { 
+            caller_nickname: state.currentCall.nickname 
+        }, state.sessionToken);
+
+        startVoipSession(relayInfo);
+
+    } catch (e) {
+        alert("Erro ao aceitar: " + e.message);
+        endCallLocal();
+    }
+}
+
+async function rejectIncomingCall() {
+    stopAllCallSounds();
+    hideDialog(incomingCallDialog);
+    try {
+        await window.api.httpRequest('/call/reject', 'POST', { 
+            caller_nickname: state.currentCall.nickname 
+        }, state.sessionToken);
+    } catch (e) {}
+    state.currentCall.status = 'idle';
+    state.currentCall.nickname = null;
+}
+
+async function requestEndCall() {
+    try {
+        await window.api.httpRequest('/call/end', 'POST', null, state.sessionToken);
+    } catch (e) {}
+    endCallLocal();
+}
+
+function endCallLocal() {
+    console.log("Encerrando chamada localmente.");
+    stopAllCallSounds();
+    hangupSound.play();
+    
+    hideDialog(callWindowDialog);
+    hideDialog(incomingCallDialog);
+
+    if (window.voip && window.voip.stopCall) {
+        window.voip.stopCall();
+    }
+
+    state.currentCall.status = 'idle';
+    state.currentCall.nickname = null;
+}
+
+
+function startVoipSession(info) {
+    console.log("Iniciando motor VoIP C++ com:", info);
+    
+    const options = {
+        relay_server: { ip: info.relay_ip, port: info.relay_port },
+        session_id: info.token,
+        my_user_info_json: JSON.stringify({ userId: state.currentUser })
+    };
+
+    const onVoipEvent = (event) => {
+        if (event.type === 'error') {
+            console.error("Erro crítico no VoIP:", event.data);
+            alert("Erro de áudio: " + event.data);
+            endCallLocal();
         }
     };
+
+    const result = window.voip.startCall(options, onVoipEvent);
+
+    if (result.success) {
+        state.currentCall.status = 'active';
+        outgoingCallState.style.display = 'none';
+        activeCallState.style.display = 'block';
+        activeCallLabel.innerText = `Em chamada com ${state.currentCall.nickname}`;
+        showDialog(callWindowDialog);
+    } else {
+        alert("Falha ao iniciar áudio: " + result.error);
+        endCallLocal();
+    }
+}
+
+
+
+async function processEvent(ev) {
+    console.log("[EVENTO]", ev);
+    const command = ev.command; 
+    const payload = ev.payload || ev; 
 
     switch (command) {
         case 'STATUS_UPDATE':
             if (state.contacts.has(payload.nickname)) {
-                state.contacts.get(payload.nickname).status = payload.status;
+                const contact = state.contacts.get(payload.nickname);
+                contact.status = payload.status;
+                state.contacts.set(payload.nickname, contact);
                 renderContacts();
             }
             break;
+
         case 'INCOMING_FRIEND_REQUEST':
-            await processFriendRequest(payload.from_nickname);
+            const from = payload.from_nickname;
+            setTimeout(async () => {
+                if(confirm(`${from} quer ser seu amigo. Aceitar?`)) {
+                    try {
+                        await window.api.httpRequest(`/friends/accept/${from}`, 'POST', null, state.sessionToken);
+                        loadInitialData();
+                    } catch(e) { alert(e.message); }
+                } else {
+                    try {
+                        await window.api.httpRequest(`/friends/reject/${from}`, 'POST', null, state.sessionToken);
+                    } catch(e) {}
+                }
+            }, 500);
             break;
+
         case 'FRIEND_REQUEST_ACCEPTED':
-            const { by_nickname, status } = payload;
-            console.log(`Agora você é amigo de ${by_nickname}`);
-            state.contacts.set(by_nickname, { nickname: by_nickname, status: status });
-            renderContacts();
+            loadInitialData();
             break;
+            
         case 'INCOMING_CALL':
             if (state.currentCall.status === 'idle') {
                 state.currentCall.nickname = payload.from_nickname;
                 state.currentCall.status = 'incoming';
-                callerIdLabel.innerText = `${payload.from_nickname} está a ligar...`;
+                callerIdLabel.innerText = `${payload.from_nickname} está ligando...`;
                 showDialog(incomingCallDialog);
                 ringtoneSound.play();
             }
             break;
+
         case 'CALL_ACCEPTED':
+            // O outro lado atendeu. O payload tem os dados do Relay.
             if (state.currentCall.status === 'outgoing' && state.currentCall.nickname === payload.callee_nickname) {
-                 console.log("Servidor aceitou (eu sou o autor), iniciando motor C++...");
-                 startVoipSession(payload);
+                console.log("Chamada atendida! Iniciando áudio...");
+                stopAllCallSounds(); 
+                startVoipSession(payload); 
             }
             break;
+
         case 'CALL_REJECTED':
-            if (state.currentCall.status === 'outgoing' && state.currentCall.nickname === payload.callee_nickname) {
-                console.log(`Chamada rejeitada por ${payload.callee_nickname}`);
-                endCurrentCall();
+            if (state.currentCall.nickname === payload.callee_nickname) {
+                alert("Chamada rejeitada/ocupado.");
+                endCallLocal();
             }
             break;
+
         case 'CALL_ENDED':
-            if (state.currentCall.status !== 'idle' && state.currentCall.nickname === payload.from_nickname) {
-                console.log(`Chamada encerrada por ${payload.from_nickname}`);
-                endCurrentCall();
+            if (state.currentCall.nickname === payload.from_nickname) {
+                alert("Chamada encerrada pelo outro usuário.");
+                endCallLocal();
             }
             break;
     }
@@ -367,53 +301,33 @@ async function processServerEvent(event) {
 
 async function pollForUpdates() {
     if (!state.sessionToken) return;
-
     try {
-        const events = await window.api.callRMI('get_updates', [state.sessionToken]);
-        
+        const endpoint = `/events/updates?t=${Date.now()}`;
+        const events = await window.api.httpRequest(endpoint, 'GET', null, state.sessionToken);
         if (events && events.length > 0) {
-            for (const event of events) {
-                await processServerEvent(event);
-            }
+            for (const ev of events) await processEvent(ev);
         }
-    } catch (error) {
-        console.error("Erro no polling:", error.message);
-        if (error.message.includes("Token de sessão inválido")) {
-             clearInterval(pollingInterval);
-             alert("Sua sessão expirou. Faça o login novamente.");
-             window.api.send('quit-app'); 
-        }
-    }
+    } catch (e) {}
 }
 
-// --- Inicialização da Aplicação ---
-async function loadInitialData() {
-    if (!state.sessionToken) return;
-    try {
-        const data = await window.api.callRMI('get_initial_data', [state.sessionToken]);
-        
-        state.contacts.clear();
-        if (data.friends) {
-            for (const friend of data.friends) {
-                state.contacts.set(friend.nickname, friend);
-            }
-        }
-        renderContacts();
+addContactBtn.addEventListener('click', () => showDialog(addContactDialog));
+searchContactBtn.addEventListener('click', searchContact);
+sendRequestBtn.addEventListener('click', sendFriendRequest);
 
-        if (data.pending && data.pending.length > 0) {
-            console.log(`Recebendo ${data.pending.length} pedidos pendentes.`);
-            for (const from_nickname of data.pending) {
-                await processServerEvent({ 
-                    command: 'INCOMING_FRIEND_REQUEST', 
-                    from_nickname: from_nickname 
-                });
-            }
-        }
-    } catch (e) {
-        console.error("Erro ao carregar dados iniciais:", e.message);
-    }
-}
+logoutBtn.addEventListener('click', async () => {
+    try { await window.api.httpRequest('/auth/logout', 'POST', null, state.sessionToken); } catch(e){}
+    window.api.send('quit-app');
+});
+
+addContactDialog.addEventListener('click', (e) => {
+    if (e.target === addContactDialog) hideDialog(addContactDialog);
+});
+
+acceptCallBtn.addEventListener('click', acceptIncomingCall);
+refuseCallBtn.addEventListener('click', rejectIncomingCall);
+cancelCallBtn.addEventListener('click', requestEndCall);
+endCallBtn.addEventListener('click', requestEndCall);
 
 // Inicialização
 loadInitialData();
-const pollingInterval = setInterval(pollForUpdates, 2000);
+setInterval(pollForUpdates, 1000);

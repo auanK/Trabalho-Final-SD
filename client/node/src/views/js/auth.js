@@ -1,90 +1,72 @@
-const loginForm = document.getElementById('login-form');
-const registerForm = document.getElementById('register-form');
-const showRegisterLink = document.getElementById('show-register-link');
-const showLoginLink = document.getElementById('show-login-link');
-
-// Logica para alternar
-showRegisterLink.addEventListener('click', (e) => {
-    e.preventDefault();
-    loginForm.style.display = 'none';
-    registerForm.style.display = 'block';
-});
-showLoginLink.addEventListener('click', (e) => {
-    e.preventDefault();
-    registerForm.style.display = 'none';
-    loginForm.style.display = 'block';
-});
-
-// Login 
 const loginBtn = document.getElementById('login-btn');
 const loginErrorMsg = document.getElementById('login-error-msg');
+const registerBtn = document.getElementById('register-btn');
+const registerMsg = document.getElementById('register-msg');
 
+// Alternar Telas
+document.getElementById('show-register-link').addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('login-form').style.display = 'none';
+    document.getElementById('register-form').style.display = 'block';
+});
+document.getElementById('show-login-link').addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('register-form').style.display = 'none';
+    document.getElementById('login-form').style.display = 'block';
+});
+
+// LOGIN
 loginBtn.addEventListener('click', async () => { 
     const nickname = document.getElementById('login-nickname').value;
     const password = document.getElementById('login-password').value;
     loginErrorMsg.innerText = "";
 
     if (!nickname || !password) {
-        loginErrorMsg.innerText = "Nickname e senha são obrigatórios.";
+        loginErrorMsg.innerText = "Preencha todos os campos.";
         return;
     }
 
     try {
-        const [success, message, token] = await window.api.callRMI('login', [nickname, password]);
+        const data = await window.api.httpRequest('/auth/login', 'POST', {
+            nickname: nickname, 
+            password: password
+        });
 
-        if (success) {
-            localStorage.setItem('currentUserNickname', nickname);
-            localStorage.setItem('sessionToken', token); 
-            window.api.send('login-success'); 
-        } else {
-            loginErrorMsg.innerText = message;
-        }
+        localStorage.setItem('currentUserNickname', nickname);
+        localStorage.setItem('sessionToken', data.token); 
+        window.api.send('login-success'); 
+
     } catch (error) {
-        loginErrorMsg.innerText = `Erro de conexão: ${error.message}`;
+        loginErrorMsg.innerText = error.message;
     }
 });
 
-// Registro
-const registerBtn = document.getElementById('register-btn');
-const registerMsg = document.getElementById('register-msg');
-
+// REGISTRO
 registerBtn.addEventListener('click', async () => { 
     const name = document.getElementById('register-name').value;
     const nickname = document.getElementById('register-nickname').value;
     const password = document.getElementById('register-password').value;
-    const confirmPassword = document.getElementById('register-confirm-password').value;
+    const confirm = document.getElementById('register-confirm-password').value;
 
     registerMsg.innerText = "";
     registerMsg.style.color = '#d93025';
 
-    // Validação de campos
-    if (!name || !nickname || !password) {
-        registerMsg.innerText = "Todos os campos são obrigatórios.";
-        return;
-    }
-    if (password !== confirmPassword) {
-        registerMsg.innerText = "As senhas não coincidem.";
+    if (password !== confirm) {
+        registerMsg.innerText = "Senhas não conferem.";
         return;
     }
 
     try {
-        const [success, message] = await window.api.callRMI('register', [nickname, name, password]);
-        
-        if (success) {
-            registerMsg.style.color = '#28a745';
-            registerMsg.innerText = "Conta criada com sucesso! Faça o login.";
-        } else {
-            registerMsg.style.color = '#d93025';
-            registerMsg.innerText = message;
-        }
-    } catch (error) {
-        registerMsg.innerText = `Erro de conexão: ${error.message}`;
-    }
-});
+        const data = await window.api.httpRequest('/auth/register', 'POST', {
+            nickname: nickname,
+            name: name,
+            password: password
+        });
 
-// Tratamento de erros de conexão 
-window.api.receive('server-error', (errorMessage) => {
-    console.error("Erro do servidor:", errorMessage);
-    loginErrorMsg.innerText = "Erro de conexão com o servidor.";
-    registerMsg.innerText = "Erro de conexão com o servidor.";
+        registerMsg.style.color = '#28a745';
+        registerMsg.innerText = data.message || "Conta criada! Faça login.";
+
+    } catch (error) {
+        registerMsg.innerText = error.message;
+    }
 });

@@ -1,7 +1,6 @@
-from pyparsing import Optional 
+from typing import Optional
 from .UserStatus import UserStatus
 
-# Representa um usuário conectado.
 class ConnectedUser:
     def __init__(self, nickname: str):
         self.nickname: str = nickname

@@ -2,10 +2,10 @@ import os
 import sqlite3
 import logging
 
-DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '', 'db', 'voip.db'))
+DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), 'db', 'voip.db'))
 DB_DIR = os.path.dirname(DB_PATH)
 
-SQL_CREATE_USERS_TABLE = """
+SQL_CREATE_USERS = """
 CREATE TABLE IF NOT EXISTS users (
     nickname TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 """
 
-SQL_CREATE_FRIENDSHIPS_TABLE = """
+SQL_CREATE_FRIENDSHIPS = """
 CREATE TABLE IF NOT EXISTS friendships (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_nickname_a TEXT NOT NULL,
@@ -29,38 +29,17 @@ CREATE TABLE IF NOT EXISTS friendships (
 """
 
 def setup_database():
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
+    logging.basicConfig(level=logging.INFO)
+    if not os.path.exists(DB_DIR):
+        os.makedirs(DB_DIR)
     
-    try:
-        if not os.path.exists(DB_DIR):
-            logging.info(f"Criando diretório do banco de dados em: {DB_DIR}")
-            os.makedirs(DB_DIR)
-        else:
-            logging.info(f"Diretório do banco de dados já existe: {DB_DIR}")
-    except OSError as e:
-        logging.error(f"Falha ao criar diretório do banco de dados: {e}")
-        return
-
-    conn = None
-    try:
-        logging.info(f"Conectando e criando banco de dados em: {DB_PATH}")
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        
-        logging.info("Criando tabela 'users'...")
-        cursor.execute(SQL_CREATE_USERS_TABLE)
-        
-        logging.info("Criando tabela 'friendships'...")
-        cursor.execute(SQL_CREATE_FRIENDSHIPS_TABLE)
-        
-        conn.commit()
-        logging.info("Banco de dados e tabelas criados com sucesso!")
-        
-    except sqlite3.Error as e:
-        logging.error(f"Erro ao configurar o banco de dados: {e}")
-    finally:
-        if conn:
-            conn.close()
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute(SQL_CREATE_USERS)
+    cursor.execute(SQL_CREATE_FRIENDSHIPS)
+    conn.commit()
+    conn.close()
+    logging.info("Banco de dados verificado/criado com sucesso.")
 
 if __name__ == "__main__":
     setup_database()

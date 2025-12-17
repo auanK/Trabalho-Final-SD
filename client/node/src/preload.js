@@ -1,61 +1,77 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const path = require('path');
 
-// Lógica do Addon C++ 
+// --- Lógica do Addon c++ ---
+let voipClientInstance = null;
 try {
     const addonPath = path.resolve(__dirname, '../voip_addon.node');
-    const voipAddon = require(addonPath);
-    const clientInstance = new voipAddon.VoipClient();
-    console.log("Preload: Addon C++ carregado e instanciado com sucesso.");
-
-    contextBridge.exposeInMainWorld('voip', {
-        startCall: (options, callback) => {
-            try {
-                console.log("Preload: Chamando voip_client.start() com:", options);
-                clientInstance.start(options, callback);
-                return { success: true };
-            } catch (e) {
-                console.error("Preload: Erro ao chamar clientInstance.start:", e);
-                return { success: false, error: e.message };
-            }
-        },
-
-        stopCall: () => {
-            try {
-                console.log("Preload: Chamando voip_client.stop()...");
-                clientInstance.stop();
-                return { success: true };
-            } catch (e) {
-                console.error("Preload: Erro ao chamar clientInstance.stop:", e);
-                return { success: false, error: e.message };
-            }
-        }
-    });
-
+    const fs = require('fs');
+    if (fs.existsSync(addonPath)) {
+        const voipAddon = require(addonPath);
+        voipClientInstance = new voipAddon.VoipClient();
+        console.log("[Preload] Addon VoIP carregado.");
+    } else {
+        console.warn("[Preload] Addon VoIP não encontrado (Áudio desativado).");
+    }
 } catch (e) {
-    console.error("!!!!!!!!!!!! FALHA CRÍTICA AO CARREGAR O voip_addon.node !!!!!!!!!!!!");
-    console.error("Verifique se o caminho está correto e se o addon foi compilado.");
-    console.error(`Caminho tentado: ${path.resolve(__dirname, '../voip_addon.node')}`);
-    console.error(e);
+    console.warn("[Preload] Erro ao carregar Addon VoIP:", e.message);
 }
 
-// API de comunicação RMI (Refatorada)
+contextBridge.exposeInMainWorld('voip', {
+    startCall: (options, callback) => {
+        if (!voipClientInstance) return { success: false, error: "Addon não carregado" };
+        try {
+            voipClientInstance.start(options, callback);
+            return { success: true };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    },
+    stopCall: () => {
+        if (!voipClientInstance) return { success: false, error: "Addon não carregado" };
+        try {
+            voipClientInstance.stop();
+            return { success: true };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    }
+});
+
 contextBridge.exposeInMainWorld('api', {
-    callRMI: (method, params = []) => {
-        return ipcRenderer.invoke('rmi-call', { method, params });
+    // Função genérica para chamar a REST API
+    httpRequest: async (endpoint, method = 'GET', body = null, token = null) => {
+        // 1. Pega config do main process
+        const config = await ipcRenderer.invoke('get-server-config');
+        const baseUrl = `http://${config.host}:${config.port}`;
+        
+        // 2. Prepara headers
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) {
+            headers['token'] = token; 
+        }
+
+        const options = { method, headers };
+        if (body && method !== 'GET') {
+            options.body = JSON.stringify(body);
+        }
+
+        try {
+            const response = await fetch(`${baseUrl}${endpoint}`, options);
+            const data = await response.json();
+            
+            if (!response.ok) {
+                throw new Error(data.detail || data.message || 'Erro desconhecido');
+            }
+            return data;
+        } catch (error) {
+            console.error(`Erro na requisição ${endpoint}:`, error);
+            throw error;
+        }
     },
 
     send: (channel, data) => {
         const validChannels = ['login-success', 'quit-app'];
-        if (validChannels.includes(channel)) {
-            ipcRenderer.send(channel, data);
-        }
-    },
-
-    receive: (channel, func) => {
-        const validChannels = ['server-error'];
-        if (validChannels.includes(channel)) {
-            ipcRenderer.on(channel, (event, ...args) => func(...args));
-        }
+        if (validChannels.includes(channel)) ipcRenderer.send(channel, data);
     }
 });
